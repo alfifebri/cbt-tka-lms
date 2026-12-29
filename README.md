@@ -1,36 +1,67 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Portal CBT Try Out TKA SD & LMS
 
-## Getting Started
+Aplikasi web **Computer-Based Test (CBT)** dan **Learning Management System (LMS)** multi-role untuk pelaksanaan Try Out TKA tingkat SD. Dirancang dengan tampilan bersih, *tactile 3D* ringan (*zero-blur*), ramah perangkat spesifikasi rendah, serta pemisahan hak akses di sisi database dan server.
 
-First, run the development server:
+## Fitur Utama per Role
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+| Role | Route | Fitur Utama |
+| :--- | :--- | :--- |
+| **Admin** | `/dashboard/admin` | Ringkasan KPI & distribusi kloter, manajemen Sesi & Kloter (aktif/nonaktif), Kelola Sekolah, Import Peserta massal (`.xlsx`/`.xls`/`.csv` + template), Tambah Siswa Manual via API terproteksi, ubah kloter per baris, serta Rekap & Ekspor Excel. |
+| **Guru** | `/dashboard/guru` | CRUD Bank Soal (upload gambar hybrid atau link, tingkat kesulitan, pembahasan opsional), Import Soal massal Excel/CSV dengan preview & validasi, CRUD Materi LMS hybrid (upload PDF/Modul/Video atau link YouTube/eksternal), dan rekap Hasil Siswa sekolah terkait + ekspor `.xlsx`. |
+| **Sekolah** | `/dashboard/sekolah` | Monitoring nilai & KPI per sekolah, tabel peringkat peserta dengan filter sesi/kelas, daftar siswa beserta kloter sesinya, dan ekspor laporan `.xlsx`. |
+| **Siswa** | `/dashboard/siswa` & `/ujian/[sessionId]` | Login berbasis NISN dengan pembatasan kloter opsional (`assigned_session` / Mode Terbuka), akses Materi LMS, layar ujian fokus (*Mode Zen*) dengan auto-save lokal, tampilan gambar soal, serta review pembahasan pasca-submit. |
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Arsitektur & Keamanan
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Proteksi Kunci Jawaban & Pembahasan:** Halaman ujian siswa tidak melakukan query langsung ke tabel `questions`. Kunci jawaban (`correct_key`) dan pembahasan (`explanation`) hanya bisa diambil lewat RPC `get_attempt_review` setelah ujian tercatat terkumpul (`submitted_at` terisi).
+- **Endpoint Admin Terproteksi:** `POST /api/admin/import-students` memverifikasi Bearer token dan mengecek `role = 'admin'` pada tabel `public.profiles` menggunakan Supabase admin client (`service_role`). Pada deploy demo publik tanpa `SUPABASE_SERVICE_ROLE_KEY`, endpoint otomatis mengembalikan status `503` agar pembuatan akun tidak bisa disalahgunakan.
+- **Upload Media Hybrid & Hemat Kuota:** File gambar soal disimpan di bucket `question-images` (maks. 5 MB) dan materi PDF/Modul/Video di bucket `lms-materials` (PDF/Modul maks. 10 MB, Video maks. 20 MB dengan rekomendasi link YouTube Unlisted untuk durasi panjang). File lama dibersihkan secara *best-effort* saat data diganti atau dihapus.
+- **Ringan untuk Perangkat Sekolah:** Menggunakan komponen Tailwind CSS tanpa *blur* berat atau library UI besar, dengan *auto-save* lokal dan *batch sync* saat ujian berlangsung.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Tech Stack
 
-## Learn More
+- **Frontend:** Next.js (App Router), React, TypeScript, Tailwind CSS v4
+- **Backend & Database:** Supabase (PostgreSQL, Auth, Row Level Security, RPC, Storage)
+- **Utilitas:** `lucide-react`, `xlsx` (import/export Excel & CSV di browser)
+- **Deployment Target:** Vercel (Free Tier)
 
-To learn more about Next.js, take a look at the following resources:
+## Menjalankan Secara Lokal
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. **Clone repository dan install dependency**
+   ```bash
+   git clone [https://github.com/alfifebri/cbt-tka-lms.git](https://github.com/alfifebri/cbt-tka-lms.git)
+   cd cbt-tka-lms
+   npm install
+   ```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+2. **Konfigurasi Environment Variables**
 
-## Deploy on Vercel
+   Buat file `.env.local` di root proyek:
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=[https://your-project.supabase.co](https://your-project.supabase.co)
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=your_publishable_or_anon_key
+   SUPABASE_SERVICE_ROLE_KEY=your_secret_or_service_role_key
+   ```
+   > `SUPABASE_SERVICE_ROLE_KEY` wajib hanya jika fitur **Import Peserta Massal** dan **Tambah Siswa Manual** di Panel Admin diaktifkan. **Jangan pernah commit `.env.local` ke repository.**
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+3. **Kebutuhan Skema Supabase**
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+   Pastikan project Supabase memiliki:
+   - **Tabel:** `schools`, `profiles`, `subjects`, `questions` (termasuk kolom `explanation`), `exam_sessions`, `exam_attempts`, dan `lms_materials`.
+   - **Fungsi RPC:** `get_my_role()` dan `get_attempt_review(p_session_id uuid)`.
+   - **Storage Buckets (Public):** `lms-materials` dan `question-images` beserta policy RLS untuk `admin` & `guru`.
+
+4. **Jalankan server development**
+   ```bash
+   npm run dev
+   ```
+   Buka `http://localhost:3000` di browser.
+
+## Rencana Pengembangan
+
+- Pengelompokan soal per paket Try Out (bukan hanya per mata pelajaran) agar riwayat beberapa seri Try Out tetap terpisah rapi.
+- Penambahan tautan **Live Demo** dan screenshot antarmuka setelah deployment publik.
+
+## Developer
+
+**Alfi Febriawan** — [GitHub](https://github.com/alfifebri)
